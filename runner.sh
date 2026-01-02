@@ -44,6 +44,13 @@ check_requirements() {
         exit 1
     fi
     echo -e "  ✓ Java: $(java -version 2>&1 | head -1)"
+
+    if ! command -v jq &> /dev/null; then
+        echo -e "${RED}錯誤: 找不到 jq，請先安裝 jq${NC}"
+        echo "  安裝指令: sudo apt install jq"
+        exit 1
+    fi
+    echo -e "  ✓ jq: $(jq --version)"
     echo ""
 }
 
@@ -118,60 +125,74 @@ HEADER
     echo "## 測試結果" >> "$REPORT_FILE"
     echo "" >> "$REPORT_FILE"
 
-    # 使用簡單的方式解析 JSON 並產生表格
-    python3 << PYTHON_SCRIPT
-import json
+    # 使用 jq 解析 JSON 並產生表格
+    echo "| 測試項目 | Golang (ms) | Scala (ms) | 差異 | 勝者 |" >> "$REPORT_FILE"
+    echo "|----------|-------------|------------|------|------|" >> "$REPORT_FILE"
 
-go_json = '''$GO_JSON'''
-scala_json = '''$SCALA_JSON'''
+    # 測試名稱對照
+    declare -A TEST_NAMES=(
+        ["fibonacci_recursive"]="Fibonacci 遞迴 (n=40)"
+        ["fibonacci_iterative"]="Fibonacci 迭代 (1000次)"
+        ["quicksort"]="快速排序 (1M 元素)"
+        ["prime_sieve"]="質數篩選 (n=1M)"
+        ["matrix_multiply"]="矩陣乘法 (300x300)"
+        ["file_write"]="檔案寫入 (10萬行)"
+        ["file_read"]="檔案讀取"
+        ["json_serialize"]="JSON 序列化 (10萬筆)"
+        ["json_deserialize"]="JSON 反序列化"
+        ["goroutine_spawn"]="並行任務產生 (10萬)"
+        ["channel_comm"]="Channel 通訊 (100萬)"
+        ["worker_pool"]="Worker Pool (10w/1萬j)"
+        ["parallel_sum"]="並行求和 (10M/8核)"
+    )
 
-try:
-    go_results = {r['name']: r['ms'] for r in json.loads(go_json)}
-    scala_results = {r['name']: r['ms'] for r in json.loads(scala_json)}
-except:
-    print("JSON 解析錯誤")
-    exit(1)
+    # 測試順序
+    TEST_ORDER=(
+        "fibonacci_recursive"
+        "fibonacci_iterative"
+        "quicksort"
+        "prime_sieve"
+        "matrix_multiply"
+        "file_write"
+        "file_read"
+        "json_serialize"
+        "json_deserialize"
+        "goroutine_spawn"
+        "channel_comm"
+        "worker_pool"
+        "parallel_sum"
+    )
 
-test_names = {
-    'fibonacci_recursive': 'Fibonacci 遞迴 (n=40)',
-    'fibonacci_iterative': 'Fibonacci 迭代 (1000次)',
-    'quicksort': '快速排序 (1M 元素)',
-    'prime_sieve': '質數篩選 (n=1M)',
-    'matrix_multiply': '矩陣乘法 (300x300)',
-    'file_write': '檔案寫入 (10萬行)',
-    'file_read': '檔案讀取',
-    'json_serialize': 'JSON 序列化 (10萬筆)',
-    'json_deserialize': 'JSON 反序列化',
-    'goroutine_spawn': '並行任務產生 (10萬)',
-    'channel_comm': 'Channel 通訊 (100萬)',
-    'worker_pool': 'Worker Pool (10w/1萬j)',
-    'parallel_sum': '並行求和 (10M/8核)'
-}
+    for key in "${TEST_ORDER[@]}"; do
+        name="${TEST_NAMES[$key]}"
+        go_ms=$(echo "$GO_JSON" | jq -r ".[] | select(.name==\"$key\") | .ms")
+        scala_ms=$(echo "$SCALA_JSON" | jq -r ".[] | select(.name==\"$key\") | .ms")
 
-print("| 測試項目 | Golang (ms) | Scala (ms) | 差異 | 勝者 |")
-print("|----------|-------------|------------|------|------|")
+        if [[ -n "$go_ms" && -n "$scala_ms" && "$go_ms" != "null" && "$scala_ms" != "null" ]]; then
+            diff=$(awk "BEGIN { printf \"%.1f\", (($scala_ms - $go_ms) / $go_ms) * 100 }")
 
-for key, name in test_names.items():
-    go_ms = go_results.get(key, 0)
-    scala_ms = scala_results.get(key, 0)
+            if (( $(echo "$diff > 0" | bc -l) )); then
+                winner="🏆 Go"
+                diff_str="+${diff}%"
+            elif (( $(echo "$diff < 0" | bc -l) )); then
+                winner="🏆 Scala"
+                diff_str="${diff}%"
+            else
+                winner="平手"
+                diff_str="0%"
+            fi
 
-    if go_ms > 0 and scala_ms > 0:
-        diff = ((scala_ms - go_ms) / go_ms) * 100
-        if diff > 0:
-            winner = "🏆 Go"
-            diff_str = f"+{diff:.1f}%"
-        elif diff < 0:
-            winner = "🏆 Scala"
-            diff_str = f"{diff:.1f}%"
-        else:
-            winner = "平手"
-            diff_str = "0%"
-    else:
-        diff_str = "N/A"
-        winner = "N/A"
+            go_ms_fmt=$(printf "%.2f" "$go_ms")
+            scala_ms_fmt=$(printf "%.2f" "$scala_ms")
+        else
+            go_ms_fmt="N/A"
+            scala_ms_fmt="N/A"
+            diff_str="N/A"
+            winner="N/A"
+        fi
 
-    print(f"| {name} | {go_ms:.2f} | {scala_ms:.2f} | {diff_str} | {winner} |")
-PYTHON_SCRIPT >> "$REPORT_FILE"
+        echo "| $name | $go_ms_fmt | $scala_ms_fmt | $diff_str | $winner |" >> "$REPORT_FILE"
+    done
 
     echo "" >> "$REPORT_FILE"
     echo "## 分析說明" >> "$REPORT_FILE"
