@@ -1,0 +1,19 @@
+# Go
+golang/benchmark_go
+
+# Scala / Mill
+scala/out/
+scala/.mill-version
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 測試產生的檔案
+/tmp/*.txt
+BENCHMARK_REPORT.md

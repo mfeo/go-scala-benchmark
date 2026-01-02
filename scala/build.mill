@@ -1,0 +1,18 @@
+package build
+
+import mill._
+import mill.scalalib._
+
+object benchmark extends ScalaModule {
+  def scalaVersion = "3.3.1"
+
+  def scalacOptions = Seq(
+    "-deprecation",
+    "-feature",
+    "-unchecked"
+  )
+
+  def mvnDeps = Seq(
+    mvn"com.lihaoyi::upickle:3.1.3"
+  )
+}
