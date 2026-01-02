@@ -78,7 +78,7 @@ run_go() {
     cd "$GO_DIR"
     GO_OUTPUT=$(./benchmark_go)
     echo "$GO_OUTPUT" | grep -v "__JSON_RESULTS__"
-    GO_JSON=$(echo "$GO_OUTPUT" | grep -A1 "__JSON_RESULTS__" | tail -1)
+    GO_JSON=$(echo "$GO_OUTPUT" | grep '^\[{"name"' | head -1)
     echo ""
 }
 
@@ -91,9 +91,9 @@ run_scala() {
     echo -e "  ${BLUE}JVM 暖機中...${NC}"
     mill benchmark.run 2>&1 | head -5 > /dev/null || true
 
-    SCALA_OUTPUT=$(mill benchmark.run 2>&1 | grep -v "^====\|^\[")
-    echo "$SCALA_OUTPUT" | grep -v "__JSON_RESULTS__"
-    SCALA_JSON=$(echo "$SCALA_OUTPUT" | grep -A1 "__JSON_RESULTS__" | tail -1)
+    SCALA_RAW=$(mill benchmark.run 2>&1)
+    echo "$SCALA_RAW" | grep -E "^=== |^$|^\[計算|^\[I/O|^\[並行|^  " | grep -v "^===="
+    SCALA_JSON=$(echo "$SCALA_RAW" | grep '^\[{"name"' | head -1)
     echo ""
 }
 

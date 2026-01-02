@@ -2,6 +2,7 @@
 golang/benchmark_go
 
 # Scala / Mill
+out/
 scala/out/
 scala/.mill-version
 
